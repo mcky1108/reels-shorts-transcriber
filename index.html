@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>릴스 전사</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f3;--card:#fff;--ink:#1c211e;--sub:#657069;--line:#d9ddd8;--key:#0b6b4f;--on:#fff;--soft:#e3f0ea;--bad:#a8321f}
+@media(prefers-color-scheme:dark){:root{--bg:#151917;--card:#1e2421;--ink:#e9eeea;--sub:#9aa69f;--line:#343c37;--key:#5cc7a0;--on:#0d1a14;--soft:#20362d;--bad:#ff9a86}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:760px;margin:0 auto;padding:32px 20px 60px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:16px}
+h1{font-size:24px;margin:0;margin-right:auto}
+label.lang{font-size:14px;color:var(--sub)}
+select,button,#url{font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button:hover{border-color:var(--key)}
+button.main{background:var(--key);border-color:var(--key);color:var(--on);font-weight:700}
+:focus-visible{outline:3px solid var(--key);outline-offset:2px}
+#drop{display:block;width:100%;padding:44px 20px;text-align:center;border:2px dashed var(--line);border-radius:14px;background:var(--card);cursor:pointer}
+#drop:hover,#drop.over{border-color:var(--key);background:var(--soft)}
+#drop b{display:block;font-size:19px}#drop span,.meta,#status{color:var(--sub);font-size:14px}
+#status{margin:10px 2px 24px;min-height:1.6em}.bad{color:var(--bad)!important}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+h2{font-size:16px;margin:0}
+progress{width:100%;height:8px;accent-color:var(--key);margin:8px 0}
+textarea{width:100%;min-height:150px;margin:12px 0;padding:14px;font:inherit;line-height:1.8;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;resize:vertical;field-sizing:content;max-height:65vh}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row label{font-size:14px;margin-right:auto}
+#link{display:flex;gap:8px;margin-bottom:12px}#url{flex:1;min-width:0;font-size:16px;padding:11px 14px}#url::placeholder{color:var(--sub);opacity:1}
+#past{margin-top:36px}#past .head{border-bottom:1px solid var(--line);padding-bottom:10px}#past h2{font-size:18px;margin-right:auto}#past .head label{margin:0}
+#past ul{list-style:none;margin:0;padding:0}#past li{border-bottom:1px solid var(--line);padding:10px 0}
+.item{display:flex;gap:10px;align-items:center}input[type=checkbox]{width:18px;height:18px;accent-color:var(--key);vertical-align:-3px}
+.open{flex:1;min-width:0;text-align:left;border:0;background:none;padding:4px}.open b,.open span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.open b{font-size:15px}.open:hover b{color:var(--key)}.open span{color:var(--sub);font-size:13px}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}button.del:hover:enabled{border-color:var(--bad);color:var(--bad)}.item button.del{flex:none}
+[hidden]{display:none!important}
+</style></head><body><main>
+<header><h1>릴스 전사</h1><label class="lang">말하는 언어 <select id="lang">
+<option value="">자동</option><option value="ko">한국어</option><option value="en">영어</option><option value="ja">일본어</option><option value="zh">중국어</option><option value="es">스페인어</option></select></label>
+<button id="folder">저장 폴더 열기</button></header>
+<form id="link"><input id="url" type="text" inputmode="url" autocomplete="off" placeholder="인스타 릴스나 유튜브 쇼츠 링크를 붙여넣으세요" aria-label="릴스나 쇼츠 링크"><button class="main">전사하기</button></form>
+<button id="drop"><b>또는 영상 파일을 끌어다 놓으세요</b><span>눌러서 고를 수도 있고, 여러 개를 한꺼번에 넣어도 됩니다</span></button>
+<input id="file" type="file" accept="video/*,audio/*" multiple hidden>
+<p id="status" role="status"></p><section id="list"></section>
+<section id="past" hidden><div class="row head"><h2>지난 전사 <span id="count"></span></h2><label><input type="checkbox" id="all"> 모두 선택</label><button id="delsel" class="del" disabled>선택한 것 지우기</button></div><ul></ul></section></main>
+<template id="card"><article><div class="row"><h2 style="margin-right:auto"></h2><button class="del" hidden>지우기</button></div><div class="meta" role="status"></div><progress max="1" value="0"></progress></article></template>
+<template id="row"><li><div class="item"><input type="checkbox" class="pick"><button class="open" aria-expanded="false"><b></b><span></span></button><button class="del">지우기</button></div></li></template>
+<template id="script"><div class="out"><textarea spellcheck="false" aria-label="스크립트"></textarea>
+<div class="row"><label><input type="checkbox"> 시간 표시</label><button class="main">스크립트 복사</button></div></div></template>
+<script>
+const $=s=>document.querySelector(s),H={'X-Reels':'1'},gone='프로그램이 꺼져 있습니다. run.bat을 다시 실행해 주세요.';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const clock=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+function status(t,bad){$('#status').textContent=t;$('#status').classList.toggle('bad',!!bad)}
+let quiet=0; // 방금 보여 준 안내를 덮지 않는다
+async function ping(){try{const s=await(await fetch('/api/status')).json();
+  if(Date.now()<quiet);else s.error?status(s.error,1):status(s.ready?'준비됐습니다. 받아쓰기는 이 PC 안에서만 합니다.':'받아쓰기 엔진을 여는 중입니다. 링크나 영상을 먼저 넣어도 됩니다.');
+  setTimeout(ping,s.ready?60000:1000)}catch{status(gone,1);setTimeout(ping,5000)}}
+ping();
+$('#folder').onclick=()=>fetch('/api/folder',{method:'POST',headers:H}).catch(()=>status(gone,1));
+$('#drop').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{[...e.target.files].forEach(add);e.target.value=''};
+let depth=0;
+addEventListener('dragenter',e=>{e.preventDefault();depth++;$('#drop').classList.add('over')});
+addEventListener('dragleave',()=>{if(--depth<=0){depth=0;$('#drop').classList.remove('over')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();depth=0;$('#drop').classList.remove('over');[...e.dataTransfer.files].forEach(add)});
+const find=t=>t.match(/(?:https?:\/\/)?(?:(?:www\.|m\.)?(?:instagram|youtube)\.com|youtu\.be)\/[^\s"'<>]+/gi)||[];
+function links(t){const a=[...new Set(find(t))];a.forEach(u=>add(null,/^http/i.test(u)?u:'https://'+u));return a.length}
+$('#link').onsubmit=e=>{e.preventDefault();const t=$('#url').value.trim();if(!t)return $('#url').focus();if(!links(t))add(null,t);$('#url').value=''};
+addEventListener('paste',e=>{if(e.target.tagName==='TEXTAREA')return;if(links(e.clipboardData.getData('text'))){e.preventDefault();$('#url').value=''}});
+const make=id=>$(id).content.cloneNode(true).firstElementChild;
+// 글 상자: 새 전사와 지난 전사가 함께 쓴다
+function script(){
+  const el=make('#script'),area=el.querySelector('textarea'),box=el.querySelector('input'),copy=el.querySelector('.main');let lines=[],edited=false;
+  const draw=()=>{area.value=lines.map(l=>(box.checked&&l.s!=null?`[${clock(l.s)}] `:'')+l.t).join('\n')};
+  area.oninput=()=>edited=true;
+  box.onchange=()=>{if(edited&&!confirm('고친 내용이 처음 결과로 돌아갑니다. 계속할까요?')){box.checked=!box.checked;return}edited=false;draw()};
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value)}catch{area.select();document.execCommand('copy')}
+    copy.textContent='복사했습니다';setTimeout(()=>copy.textContent='스크립트 복사',1500)};
+  return {el,area,set(l){lines=l;draw()}};
+}
+const cards=new Map(); // 위쪽에 떠 있는 새 전사: 저장 이름 → 카드
+async function remove(names){
+  if(names.length>1&&!confirm(`전사 ${names.length}개를 지울까요? 휴지통으로 옮겨집니다.`))return;
+  try{
+    const r=await fetch('/api/delete',{method:'POST',headers:H,body:JSON.stringify(names)}),d=await r.json();
+    if(!r.ok)return status(d.error,1);
+    d.deleted.forEach(n=>{cards.get(n)?.remove();cards.delete(n)});
+    const left=names.length-d.deleted.length;
+    status(left?`${left}개를 지우지 못했습니다. 파일이 다른 프로그램에서 열려 있는지 확인해 주세요.`:`${names.length}개를 지웠습니다. 되살리려면 휴지통에서 복원하세요.`,left);
+    quiet=Date.now()+8000;await past();
+  }catch{status(gone,1)}
+}
+const picks=()=>[...document.querySelectorAll('.pick')];
+function count(){const n=picks().filter(c=>c.checked).length,all=picks().length;$('#delsel').disabled=!n;$('#delsel').textContent=n?`선택한 ${n}개 지우기`:'선택한 것 지우기';$('#all').checked=all>0&&n===all;$('#all').indeterminate=n>0&&n<all}
+$('#all').onchange=e=>{picks().forEach(c=>c.checked=e.target.checked);count()};
+$('#delsel').onclick=()=>remove(picks().filter(c=>c.checked).map(c=>c.value));
+const rows=new Map(); // 이미 그린 줄은 다시 쓴다(펼친 글과 고친 내용을 지키려고)
+async function past(){
+  const items=(await(await fetch('/api/history')).json()).filter(i=>!cards.has(i.name));
+  const keep=new Set(items.map(i=>i.name));[...rows.keys()].forEach(n=>keep.has(n)||rows.delete(n));
+  $('#past ul').replaceChildren(...items.map(i=>{if(!rows.has(i.name))rows.set(i.name,row(i));return rows.get(i.name)}));
+  $('#past').hidden=!items.length;$('#count').textContent=`${items.length}개`;count();
+}
+function row(i){
+  const el=make('#row'),q=s=>el.querySelector(s);let s;
+  q('.pick').value=i.name;q('.pick').setAttribute('aria-label',i.name+' 선택');q('.pick').onchange=count;
+  q('b').textContent=i.name;q('span').textContent=new Date(i.time*1000).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+(i.lines[0]?.t||'내용 없음');
+  q('.del').setAttribute('aria-label',i.name+' 지우기');q('.del').onclick=()=>remove([i.name]);
+  q('.open').onclick=()=>{if(!s){s=script();s.set(i.lines);el.append(s.el)}else s.el.hidden=!s.el.hidden;q('.open').setAttribute('aria-expanded',!s.el.hidden)};
+  return el;
+}
+past().catch(()=>{});
+async function add(file,url){
+  const el=make('#card'),s=script(),q=s=>el.querySelector(s);
+  const meta=q('.meta'),bar=q('progress'),del=q('.del');let n=0;
+  q('h2').textContent=file?file.name:url;s.el.hidden=true;el.append(s.el);$('#list').prepend(el);meta.textContent=file?'영상을 넣는 중':'링크를 여는 중';
+  const fail=t=>{meta.textContent=t;meta.classList.add('bad');bar.hidden=true;del.textContent='닫기';del.hidden=false;del.onclick=()=>el.remove()};
+  try{
+    const h={...H,'X-Lang':$('#lang').value};if(file)h['X-Name']=encodeURIComponent(file.name);
+    const r=await fetch(file?'/api/upload':'/api/link',{method:'POST',headers:h,body:file||url});
+    const up=await r.json();if(!r.ok)return fail(up.error);
+    for(;;){
+      const j=await(await fetch('/api/job/'+up.id)).json();
+      if(url&&j.name)q('h2').textContent=j.name;
+      if(j.lines&&j.lines.length>n){n=j.lines.length;s.el.hidden=false;s.area.readOnly=true;s.set(j.lines)}
+      if(j.state==='done'){bar.hidden=true;s.area.readOnly=false;cards.set(j.saved,el);del.hidden=false;del.onclick=()=>remove([j.saved]);meta.textContent=`${clock(j.seconds)} 영상, ${j.took}초 걸림. ${j.captions?`화면 자막 ${j.captions}개와 맞춰 봤습니다. `:''}"${j.saved}.txt"와 자막 파일(.srt)로 저장했습니다.`;return}
+      if(j.state==='error')return fail(j.error);
+      if(!j.state)return fail('작업을 찾지 못했습니다. 영상을 다시 넣어 주세요.');
+      meta.textContent=({waiting:'차례를 기다리는 중',fetching:'영상을 받는 중',reading:'화면 자막과 맞춰 보는 중'})[j.state]||'받아 적는 중';bar.value=j.progress;await sleep(500);
+    }
+  }catch{fail(gone)}
+}
+</script></body></html>

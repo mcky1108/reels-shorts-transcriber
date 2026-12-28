@@ -1,0 +1,6 @@
+venv/
+model_large/
+전사결과/
+기록.log
+__pycache__/
+*.pyc
