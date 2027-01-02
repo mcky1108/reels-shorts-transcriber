@@ -11,7 +11,8 @@
 - 릴스·쇼츠 링크를 붙여넣거나 영상 파일을 끌어다 놓으면 바로 전사합니다. 여러 개를 한꺼번에 넣어도 됩니다.
 - 한국어 영상은 **화면에 박힌 자막까지 읽어서** 잘못 들은 말을 고칩니다.
 - 대본(`.txt`)과 자막 파일(`.srt`)로 저장합니다.
-- 지난 전사를 다시 보고, 골라서 지울 수 있습니다. 지운 것은 휴지통으로 갑니다.
+- 지난 전사를 다시 보고, 제목을 바꿀 수 있습니다. 저장된 파일 이름도 함께 바뀝니다.
+- 지운 전사는 프로그램 안 휴지통에 모입니다. 거기서 복원하거나 영구 삭제합니다.
 - 한국어, 영어, 일본어, 중국어, 스페인어 등 14개 언어를 받아 적습니다.
 
 ## 왜 화면 자막을 읽나
@@ -57,6 +58,7 @@ A Windows app that turns Instagram Reels and YouTube Shorts links into transcrip
 
 - Paste a link or drop video files. Saves `.txt` and `.srt`.
 - 14 languages. For Korean videos it also **reads the captions burned into the picture** and uses them to fix misheard words. On one captioned Korean reel (585 characters, also used while tuning), character error went from 9.9% to 4.3%. On six clearly spoken Korean shorts it barely changed (6.7% to 6.6%).
+- Rename past transcripts. Deleted ones go to an in-app trash, where you can restore them or delete them for good.
 - The interface is in Korean for now.
 
 **Install:** Windows 10/11, Python 3.12 recommended (3.11+), 16 GB RAM recommended, about 6 GB of disk. Download the ZIP, run `install.bat` (downloads a 4.3 GB model), then `run.bat`.

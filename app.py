@@ -16,6 +16,7 @@ URL = f'http://127.0.0.1:{PORT}/'
 MODEL = os.path.join(HERE, 'model_large')
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 OUT = os.path.join(HERE, '전사결과')
+EXTS = ('.txt', '.srt')
 SR = 16000
 MAX_BYTES = 4 * 1024 ** 3
 TUBE_MAX = 10 * 60
@@ -23,6 +24,7 @@ IDLE_EXIT = 15 * 60          # 화면을 닫고 이만큼 지나면 스스로 �
 LANGS = {'ko', 'en', 'ja', 'zh', 'es', 'fr', 'de', 'it', 'pt', 'vi', 'ar', 'nl', 'pl', 'el'}
 
 engine = {'ready': False, 'error': None}
+files_lock = threading.Lock()  # 저장·제목 바꾸기·휴지통이 서로 엇갈리지 않게
 jobs, todo = {}, queue.Queue()
 last_seen = time.time()
 
@@ -232,62 +234,129 @@ def srt(lines):
     return '\n'.join(f"{i}\n{f(l['s'])} --> {f(max(l['e'], l['s'] + .1))}\n{l['t']}\n" for i, l in enumerate(lines, 1))
 
 
-def save(name, lines):
-    base = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .')[:100] or '릴스'
+def clean(name):
+    """파일 이름으로 쓸 수 있게 다듬는다. 남는 글자가 없으면 빈 글."""
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .')[:100].strip(' .')
+    return '_' + name if re.match(r'(?i)(con|prn|aux|nul|com\d|lpt\d)(\.|$)', name) else name
+
+
+def taken(folder, name):
+    return any(os.path.exists(os.path.join(folder, name + e)) for e in EXTS)
+
+
+def free(folder, base):
     stem, n = base, 2
-    while os.path.exists(os.path.join(OUT, stem + '.txt')) or os.path.exists(os.path.join(OUT, stem + '.srt')):
+    while taken(folder, stem):
         stem, n = f'{base} ({n})', n + 1
-    os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, stem + '.txt'), 'w', encoding='utf-8-sig') as f:
-        f.write('\n'.join(l['t'] for l in lines) + '\n')
-    with open(os.path.join(OUT, stem + '.srt'), 'w', encoding='utf-8-sig') as f:
-        f.write(srt(lines))
+    return stem
+
+
+def save(name, lines):
+    with files_lock:
+        os.makedirs(OUT, exist_ok=True)
+        stem = free(OUT, clean(name) or '릴스')
+        with open(os.path.join(OUT, stem + '.txt'), 'w', encoding='utf-8-sig') as f:
+            f.write('\n'.join(l['t'] for l in lines) + '\n')
+        with open(os.path.join(OUT, stem + '.srt'), 'w', encoding='utf-8-sig') as f:
+            f.write(srt(lines))
     return stem
 
 
 # ---------- 지난 전사 ----------
-def history():
-    """저장 폴더의 전사 목록, 새것부터."""
+def bin_dir():
+    return os.path.join(OUT, '휴지통')
+
+
+def history(folder):
+    """폴더에 있는 전사 목록, 새것부터."""
     items = {}
-    for f in os.scandir(OUT) if os.path.isdir(OUT) else ():
+    for f in os.scandir(folder) if os.path.isdir(folder) else ():
         stem, ext = os.path.splitext(f.name)
-        if f.is_file() and ext in ('.txt', '.srt'):
+        if f.is_file() and ext in EXTS:
             items[stem] = max(items.get(stem, 0), f.stat().st_mtime)
-    return [{'name': n, 'time': t, 'lines': read_saved(n)} for n, t in sorted(items.items(), key=lambda x: -x[1])]
+    return [{'name': n, 'time': t, 'lines': read_saved(folder, n)} for n, t in sorted(items.items(), key=lambda x: -x[1])]
 
 
-def read_saved(name):
+def read_saved(folder, name):
     try:
-        with open(os.path.join(OUT, name + '.srt'), encoding='utf-8-sig') as f:
+        with open(os.path.join(folder, name + '.srt'), encoding='utf-8-sig') as f:
             blocks = re.findall(r'(\d+):(\d+):(\d+),(\d+) --> [^\n]*\n(.*?)(?:\n\n|\Z)', f.read(), re.S)
         if blocks:
             return [{'s': int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000, 't': t.strip()} for h, m, s, ms, t in blocks]
     except (OSError, UnicodeError):
         pass
     try:
-        with open(os.path.join(OUT, name + '.txt'), encoding='utf-8-sig') as f:
+        with open(os.path.join(folder, name + '.txt'), encoding='utf-8-sig') as f:
             return [{'s': None, 't': t} for t in f.read().splitlines() if t.strip()]
     except (OSError, UnicodeError):
         return []
 
 
-def trash(names):
-    """고른 전사의 txt·srt를 휴지통으로 보낸다. 저장 폴더 목록에 있는 이름만 받는다."""
-    import ctypes
-    from ctypes import wintypes as w
+def known(folder, names):
+    """폴더에 정말 있는 전사 이름만 남긴다(다른 폴더의 파일은 건드리지 못하게)."""
+    have = {os.path.splitext(f)[0] for f in os.listdir(folder) if f.endswith(EXTS)} if os.path.isdir(folder) else set()
+    return [n for n in dict.fromkeys(names) if n in have]
 
-    class Op(ctypes.Structure):
-        _fields_ = [('hwnd', w.HWND), ('func', w.UINT), ('src', w.LPCWSTR), ('dst', w.LPCWSTR), ('flags', ctypes.c_ushort),
-                    ('aborted', w.BOOL), ('map', w.LPVOID), ('title', w.LPCWSTR)]
-    known = {os.path.splitext(f)[0] for f in os.listdir(OUT)}
-    files = [p for n in dict.fromkeys(names) if n in known for e in ('.txt', '.srt')
-             if os.path.isfile(p := os.path.join(OUT, n + e))]
-    if files:
-        src = ctypes.create_unicode_buffer('\0'.join(files) + '\0')
-        # 3=지우기, 0x40 휴지통으로 | 0x10 묻지 않음 | 0x4 창 없음 | 0x400 오류 창 없음
-        op = Op(None, 3, ctypes.cast(src, w.LPCWSTR), None, 0x454, False, None, None)
-        ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
-    return [n for n in names if not any(os.path.exists(os.path.join(OUT, n + e)) for e in ('.txt', '.srt')) and n in known]
+
+def move(src, name, dst, new):
+    """txt와 srt를 함께 옮긴다. 하나라도 못 옮기면 모두 제자리로 돌리고 False."""
+    done = []
+    try:
+        for e in EXTS:
+            a, b = os.path.join(src, name + e), os.path.join(dst, new + e)
+            if os.path.exists(a):
+                os.rename(a, b)      # 윈도우에서는 같은 이름이 있으면 덮어쓰지 않고 실패한다
+                done.append((a, b))
+    except OSError as e:
+        print(e)
+        for a, b in reversed(done):
+            os.rename(b, a)
+        return False
+    return True
+
+
+def trash(names):
+    """휴지통 폴더로 옮긴다."""
+    with files_lock:
+        os.makedirs(bin_dir(), exist_ok=True)
+        return [n for n in known(OUT, names) if move(OUT, n, bin_dir(), free(bin_dir(), n))]
+
+
+def restore(names):
+    """휴지통에서 되돌린다. 그사이 같은 제목이 생겼으면 뒤에 (2)를 붙인다."""
+    with files_lock:
+        return [n for n in known(bin_dir(), names) if move(bin_dir(), n, OUT, free(OUT, n))]
+
+
+def purge(names):
+    """휴지통에 있는 것만 아주 지운다."""
+    gone = []
+    with files_lock:
+        for n in known(bin_dir(), names):
+            try:
+                for e in EXTS:
+                    if os.path.exists(p := os.path.join(bin_dir(), n + e)):
+                        os.remove(p)
+                gone.append(n)
+            except OSError as e:
+                print(e)
+    return gone
+
+
+def rename(name, to):
+    """제목(파일 이름)을 바꾸고 새 제목을 돌려준다."""
+    new = clean(to)
+    if not new:
+        raise ValueError('제목을 적어 주세요.')
+    with files_lock:
+        if not known(OUT, [name]):
+            raise ValueError('이 전사를 찾지 못했습니다. 화면을 새로고침해 주세요.')
+        if new != name:
+            if new.lower() != name.lower() and taken(OUT, new):
+                raise ValueError('같은 제목의 전사가 이미 있습니다. 다른 제목을 적어 주세요.')
+            if not move(OUT, name, OUT, new):
+                raise ValueError('제목을 바꾸지 못했습니다. 파일이 다른 프로그램에서 열려 있는지 확인해 주세요.')
+    return new
 
 
 def worker():
@@ -346,6 +415,10 @@ def worker():
 
 
 # ---------- 화면과 주고받기 ----------
+with open(os.path.join(HERE, 'page.html'), 'rb') as f:
+    PAGE = f.read()              # 켤 때 한 번만 읽어 화면과 프로그램의 판이 어긋나지 않게 한다
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -374,12 +447,11 @@ class H(BaseHTTPRequestHandler):
             return
         last_seen = time.time()
         if self.path == '/':
-            with open(os.path.join(HERE, 'index.html'), 'rb') as f:
-                return self.send(200, f.read(), 'text/html; charset=utf-8')
+            return self.send(200, PAGE, 'text/html; charset=utf-8')
         if self.path == '/api/status':
             return self.send(200, {'app': 'reels', 'ready': engine['ready'], 'error': engine['error']})
         if self.path == '/api/history':
-            return self.send(200, history())
+            return self.send(200, {'saved': history(OUT), 'bin': history(bin_dir())})
         if self.path.startswith('/api/job/'):
             job = jobs.get(self.path[9:])
             if job:
@@ -398,7 +470,7 @@ class H(BaseHTTPRequestHandler):
             os.makedirs(OUT, exist_ok=True)
             os.startfile(OUT)
             return self.send(200, {'ok': True})
-        if self.path not in ('/api/upload', '/api/link', '/api/delete'):
+        if self.path not in ('/api/upload', '/api/link', '/api/delete', '/api/restore', '/api/purge', '/api/rename'):
             return self.send(404, {'error': '없음'})
         try:
             left = int(self.headers.get('Content-Length', 0))
@@ -406,13 +478,20 @@ class H(BaseHTTPRequestHandler):
             left = 0
         if not 0 < left <= MAX_BYTES:
             return self.send(400, {'error': '빈 파일이거나 4GB가 넘는 파일입니다.'})
-        if self.path == '/api/delete':
+        if self.path not in ('/api/upload', '/api/link'):
             try:
                 names = json.loads(self.rfile.read(min(left, 1 << 20)))
                 assert isinstance(names, list) and all(isinstance(n, str) for n in names)
+                assert self.path != '/api/rename' or len(names) == 2
             except (ValueError, AssertionError):
-                return self.send(400, {'error': '지울 목록을 읽지 못했습니다.'})
-            return self.send(200, {'deleted': trash(names)})
+                return self.send(400, {'error': '목록을 읽지 못했습니다.'})
+            if self.path == '/api/rename':
+                try:
+                    return self.send(200, {'name': rename(*names)})
+                except ValueError as e:
+                    return self.send(400, {'error': str(e)})
+            act = {'/api/delete': trash, '/api/restore': restore, '/api/purge': purge}[self.path]
+            return self.send(200, {'done': act(names)})
         lang = self.headers.get('X-Lang')
         lang = lang if lang in LANGS else None
         if self.path == '/api/link':

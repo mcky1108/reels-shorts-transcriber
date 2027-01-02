@@ -24,11 +24,14 @@ progress{width:100%;height:8px;accent-color:var(--key);margin:8px 0}
 textarea{width:100%;min-height:150px;margin:12px 0;padding:14px;font:inherit;line-height:1.8;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;resize:vertical;field-sizing:content;max-height:65vh}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row label{font-size:14px;margin-right:auto}
 #link{display:flex;gap:8px;margin-bottom:12px}#url{flex:1;min-width:0;font-size:16px;padding:11px 14px}#url::placeholder{color:var(--sub);opacity:1}
-#past{margin-top:36px}#past .head{border-bottom:1px solid var(--line);padding-bottom:10px}#past h2{font-size:18px;margin-right:auto}#past .head label{margin:0}
+#past{margin-top:36px}#past .head{border-bottom:1px solid var(--line);padding-bottom:10px}#past .head label{margin:0}
+.tabs{display:flex;gap:4px;margin-right:auto}.tabs button{border:0;background:none;font-size:16px;font-weight:700;color:var(--sub);padding:6px 10px}.tabs button[aria-pressed=true]{color:var(--ink);background:var(--soft)}
+.none{color:var(--sub);font-size:14px;margin:16px 4px}
+.name{flex:1;min-width:0;font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--key);border-radius:8px;padding:7px 10px}
 #past ul{list-style:none;margin:0;padding:0}#past li{border-bottom:1px solid var(--line);padding:10px 0}
 .item{display:flex;gap:10px;align-items:center}input[type=checkbox]{width:18px;height:18px;accent-color:var(--key);vertical-align:-3px}
 .open{flex:1;min-width:0;text-align:left;border:0;background:none;padding:4px}.open b,.open span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.open b{font-size:15px}.open:hover b{color:var(--key)}.open span{color:var(--sub);font-size:13px}
-button:disabled{opacity:.45;cursor:default;border-color:var(--line)}button.del:hover:enabled{border-color:var(--bad);color:var(--bad)}.item button.del{flex:none}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}button.del:hover:enabled{border-color:var(--bad);color:var(--bad)}.item>button:not(.open){flex:none}
 [hidden]{display:none!important}
 </style></head><body><main>
 <header><h1>릴스 전사</h1><label class="lang">말하는 언어 <select id="lang">
@@ -38,9 +41,9 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}button.del:h
 <button id="drop"><b>또는 영상 파일을 끌어다 놓으세요</b><span>눌러서 고를 수도 있고, 여러 개를 한꺼번에 넣어도 됩니다</span></button>
 <input id="file" type="file" accept="video/*,audio/*" multiple hidden>
 <p id="status" role="status"></p><section id="list"></section>
-<section id="past" hidden><div class="row head"><h2>지난 전사 <span id="count"></span></h2><label><input type="checkbox" id="all"> 모두 선택</label><button id="delsel" class="del" disabled>선택한 것 지우기</button></div><ul></ul></section></main>
-<template id="card"><article><div class="row"><h2 style="margin-right:auto"></h2><button class="del" hidden>지우기</button></div><div class="meta" role="status"></div><progress max="1" value="0"></progress></article></template>
-<template id="row"><li><div class="item"><input type="checkbox" class="pick"><button class="open" aria-expanded="false"><b></b><span></span></button><button class="del">지우기</button></div></li></template>
+<section id="past" hidden><div class="row head"><div class="tabs"><button id="tsaved" aria-pressed="true"></button><button id="tbin" aria-pressed="false"></button></div><label><input type="checkbox" id="all"> 모두 선택</label><button id="back" hidden disabled></button><button id="delsel" class="del" disabled></button></div><p class="none" hidden></p><ul></ul></section></main>
+<template id="card"><article><div class="row"><h2 style="margin-right:auto"></h2><button class="ren" hidden>제목 바꾸기</button><button class="del" hidden>지우기</button></div><div class="meta" role="status"></div><progress max="1" value="0"></progress></article></template>
+<template id="row"><li><div class="item"><input type="checkbox" class="pick"><button class="open" aria-expanded="false"><b></b><span></span></button><button class="ren">제목 바꾸기</button><button class="back">복원</button><button class="del"></button></div></li></template>
 <template id="script"><div class="out"><textarea spellcheck="false" aria-label="스크립트"></textarea>
 <div class="row"><label><input type="checkbox"> 시간 표시</label><button class="main">스크립트 복사</button></div></div></template>
 <script>
@@ -64,7 +67,7 @@ addEventListener('drop',e=>{e.preventDefault();depth=0;$('#drop').classList.remo
 const find=t=>t.match(/(?:https?:\/\/)?(?:(?:www\.|m\.)?(?:instagram|youtube)\.com|youtu\.be)\/[^\s"'<>]+/gi)||[];
 function links(t){const a=[...new Set(find(t))];a.forEach(u=>add(null,/^http/i.test(u)?u:'https://'+u));return a.length}
 $('#link').onsubmit=e=>{e.preventDefault();const t=$('#url').value.trim();if(!t)return $('#url').focus();if(!links(t))add(null,t);$('#url').value=''};
-addEventListener('paste',e=>{if(e.target.tagName==='TEXTAREA')return;if(links(e.clipboardData.getData('text'))){e.preventDefault();$('#url').value=''}});
+addEventListener('paste',e=>{if(e.target.matches('textarea,.name'))return;if(links(e.clipboardData.getData('text'))){e.preventDefault();$('#url').value=''}});
 const make=id=>$(id).content.cloneNode(true).firstElementChild;
 // 글 상자: 새 전사와 지난 전사가 함께 쓴다
 function script(){
@@ -77,33 +80,70 @@ function script(){
   return {el,area,set(l){lines=l;draw()}};
 }
 const cards=new Map(); // 위쪽에 떠 있는 새 전사: 저장 이름 → 카드
-async function remove(names){
-  if(names.length>1&&!confirm(`전사 ${names.length}개를 지울까요? 휴지통으로 옮겨집니다.`))return;
+let inBin=false; // 지금 휴지통을 보고 있는지
+async function act(path,names,ok,fail){
   try{
-    const r=await fetch('/api/delete',{method:'POST',headers:H,body:JSON.stringify(names)}),d=await r.json();
+    const r=await fetch('/api/'+path,{method:'POST',headers:H,body:JSON.stringify(names)}),d=await r.json();
     if(!r.ok)return status(d.error,1);
-    d.deleted.forEach(n=>{cards.get(n)?.remove();cards.delete(n)});
-    const left=names.length-d.deleted.length;
-    status(left?`${left}개를 지우지 못했습니다. 파일이 다른 프로그램에서 열려 있는지 확인해 주세요.`:`${names.length}개를 지웠습니다. 되살리려면 휴지통에서 복원하세요.`,left);
+    if(path==='delete')d.done.forEach(n=>{cards.get(n)?.remove();cards.delete(n)});
+    const left=names.length-d.done.length;
+    status(left?`${left}개를 ${fail}. 파일이 다른 프로그램에서 열려 있는지 확인해 주세요.`:`${names.length}개를 ${ok}`,left);
     quiet=Date.now()+8000;await past();
   }catch{status(gone,1)}
 }
-const picks=()=>[...document.querySelectorAll('.pick')];
-function count(){const n=picks().filter(c=>c.checked).length,all=picks().length;$('#delsel').disabled=!n;$('#delsel').textContent=n?`선택한 ${n}개 지우기`:'선택한 것 지우기';$('#all').checked=all>0&&n===all;$('#all').indeterminate=n>0&&n<all}
-$('#all').onchange=e=>{picks().forEach(c=>c.checked=e.target.checked);count()};
-$('#delsel').onclick=()=>remove(picks().filter(c=>c.checked).map(c=>c.value));
-const rows=new Map(); // 이미 그린 줄은 다시 쓴다(펼친 글과 고친 내용을 지키려고)
-async function past(){
-  const items=(await(await fetch('/api/history')).json()).filter(i=>!cards.has(i.name));
-  const keep=new Set(items.map(i=>i.name));[...rows.keys()].forEach(n=>keep.has(n)||rows.delete(n));
-  $('#past ul').replaceChildren(...items.map(i=>{if(!rows.has(i.name))rows.set(i.name,row(i));return rows.get(i.name)}));
-  $('#past').hidden=!items.length;$('#count').textContent=`${items.length}개`;count();
+function remove(names){
+  if(names.length>1&&!confirm(`전사 ${names.length}개를 휴지통으로 옮길까요?`))return;
+  return act('delete',names,'휴지통으로 옮겼습니다. 아래 휴지통에서 복원할 수 있습니다.','옮기지 못했습니다');
 }
-function row(i){
+const restore=names=>act('restore',names,'복원했습니다.','복원하지 못했습니다');
+function purge(names){
+  if(!confirm(`${names.length>1?`전사 ${names.length}개를`:`"${names[0]}"을(를)`} 영구 삭제할까요?\n되살릴 수 없습니다.`))return;
+  return act('purge',names,'영구 삭제했습니다.','영구 삭제하지 못했습니다');
+}
+// 제목 자리를 입력 칸으로 바꾼다. Enter로 저장, Esc로 취소
+function retitle(spot,button,old,done){
+  const box=document.createElement('input');box.className='name';box.maxLength=100;box.value=old;box.setAttribute('aria-label','새 제목');
+  let busy=false;
+  const close=()=>{box.remove();spot.hidden=false;button.textContent='제목 바꾸기';button.onclick=open;button.focus()};
+  const open=button.onclick;
+  const store=async()=>{
+    if(busy)return;busy=true;
+    try{
+      const r=await fetch('/api/rename',{method:'POST',headers:H,body:JSON.stringify([old,box.value])}),d=await r.json();
+      if(!r.ok){status(d.error,1);quiet=Date.now()+8000;box.focus();return}
+      close();done(d.name);status('제목을 바꿨습니다.');quiet=Date.now()+4000;
+    }catch{status(gone,1)}finally{busy=false}
+  };
+  box.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();store()}if(e.key==='Escape')close()};
+  spot.hidden=true;spot.after(box);button.textContent='저장';button.onclick=store;box.focus();box.select();
+}
+const picks=()=>[...document.querySelectorAll('.pick')],chosen=()=>picks().filter(c=>c.checked).map(c=>c.value);
+function count(){const n=chosen().length,all=picks().length,t=n?`선택한 ${n}개 `:'선택한 것 ';$('#delsel').disabled=$('#back').disabled=!n;$('#delsel').textContent=t+(inBin?'영구 삭제':'지우기');$('#back').textContent=t+'복원';$('#all').disabled=!all;$('#all').checked=all>0&&n===all;$('#all').indeterminate=n>0&&n<all}
+$('#all').onchange=e=>{picks().forEach(c=>c.checked=e.target.checked);count()};
+$('#delsel').onclick=()=>(inBin?purge:remove)(chosen());
+$('#back').onclick=()=>restore(chosen());
+const show=b=>{inBin=b;past().catch(()=>status(gone,1))};
+$('#tsaved').onclick=()=>show(false);$('#tbin').onclick=()=>show(true);
+const rows={saved:new Map(),bin:new Map()}; // 이미 그린 줄은 다시 쓴다(펼친 글과 고친 내용을 지키려고)
+async function past(){
+  const d=await(await fetch('/api/history')).json();d.saved=d.saved.filter(i=>!cards.has(i.name));
+  for(const k in rows){const keep=new Set(d[k].map(i=>i.name));[...rows[k].keys()].forEach(n=>keep.has(n)||rows[k].delete(n))}
+  const k=inBin?'bin':'saved',items=d[k],made=rows[k];
+  $('#past ul').replaceChildren(...items.map(i=>{if(!made.has(i.name))made.set(i.name,row(i,inBin));return made.get(i.name)}));
+  $('#past').hidden=!d.saved.length&&!d.bin.length&&!inBin;
+  $('#tsaved').textContent=`지난 전사 ${d.saved.length}개`;$('#tbin').textContent=`휴지통 ${d.bin.length}개`;
+  $('#tsaved').setAttribute('aria-pressed',!inBin);$('#tbin').setAttribute('aria-pressed',inBin);$('#back').hidden=!inBin;
+  $('.none').hidden=!!items.length;$('.none').textContent=inBin?'휴지통이 비어 있습니다.':'지난 전사가 없습니다.';count();
+}
+function row(i,bin){
   const el=make('#row'),q=s=>el.querySelector(s);let s;
-  q('.pick').value=i.name;q('.pick').setAttribute('aria-label',i.name+' 선택');q('.pick').onchange=count;
-  q('b').textContent=i.name;q('span').textContent=new Date(i.time*1000).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+(i.lines[0]?.t||'내용 없음');
-  q('.del').setAttribute('aria-label',i.name+' 지우기');q('.del').onclick=()=>remove([i.name]);
+  const label=()=>{q('b').textContent=q('.pick').value=i.name;q('.pick').setAttribute('aria-label',i.name+' 선택');q('.ren').setAttribute('aria-label',i.name+' 제목 바꾸기');q('.back').setAttribute('aria-label',i.name+' 복원');q('.del').setAttribute('aria-label',i.name+(bin?' 영구 삭제':' 지우기'))};
+  label();q('.pick').onchange=count;
+  q('span').textContent=new Date(i.time*1000).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'})+' · '+(i.lines[0]?.t||'내용 없음');
+  q('.ren').hidden=bin;q('.back').hidden=!bin;q('.del').textContent=bin?'영구 삭제':'지우기';
+  q('.ren').onclick=()=>retitle(q('.open'),q('.ren'),i.name,n=>{rows.saved.delete(i.name);i.name=n;rows.saved.set(n,el);label()});
+  q('.back').onclick=()=>restore([i.name]);
+  q('.del').onclick=()=>(bin?purge:remove)([i.name]);
   q('.open').onclick=()=>{if(!s){s=script();s.set(i.lines);el.append(s.el)}else s.el.hidden=!s.el.hidden;q('.open').setAttribute('aria-expanded',!s.el.hidden)};
   return el;
 }
@@ -121,7 +161,12 @@ async function add(file,url){
       const j=await(await fetch('/api/job/'+up.id)).json();
       if(url&&j.name)q('h2').textContent=j.name;
       if(j.lines&&j.lines.length>n){n=j.lines.length;s.el.hidden=false;s.area.readOnly=true;s.set(j.lines)}
-      if(j.state==='done'){bar.hidden=true;s.area.readOnly=false;cards.set(j.saved,el);del.hidden=false;del.onclick=()=>remove([j.saved]);meta.textContent=`${clock(j.seconds)} 영상, ${j.took}초 걸림. ${j.captions?`화면 자막 ${j.captions}개와 맞춰 봤습니다. `:''}"${j.saved}.txt"와 자막 파일(.srt)로 저장했습니다.`;return}
+      if(j.state==='done'){bar.hidden=true;s.area.readOnly=false;
+        let name=j.saved;const ren=q('.ren');
+        const label=()=>{q('h2').textContent=name;meta.textContent=`${clock(j.seconds)} 영상, ${j.took}초 걸림. ${j.captions?`화면 자막 ${j.captions}개와 맞춰 봤습니다. `:''}"${name}.txt"와 자막 파일(.srt)로 저장했습니다.`};
+        label();cards.set(name,el);del.hidden=ren.hidden=false;del.onclick=()=>remove([name]);
+        ren.onclick=()=>retitle(q('h2'),ren,name,n=>{cards.delete(name);name=n;cards.set(n,el);label()});
+        return}
       if(j.state==='error')return fail(j.error);
       if(!j.state)return fail('작업을 찾지 못했습니다. 영상을 다시 넣어 주세요.');
       meta.textContent=({waiting:'차례를 기다리는 중',fetching:'영상을 받는 중',reading:'화면 자막과 맞춰 보는 중'})[j.state]||'받아 적는 중';bar.value=j.progress;await sleep(500);
